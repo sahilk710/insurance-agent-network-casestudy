@@ -1,0 +1,6 @@
+# Quandri Insurance Agent Network Demo - Dependencies
+# No API keys required - uses simulated LLM responses for reproducibility
+
+# Core
+rich>=13.0.0       # Terminal formatting and tables
+pydantic>=2.0.0    # Data validation and schemas
