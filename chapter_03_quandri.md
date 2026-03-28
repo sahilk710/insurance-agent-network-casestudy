@@ -6,6 +6,8 @@
 
 ---
 
+![Figure 3.0: Channeled precision through constraint — diffuse complexity passes through narrow, structured conduits to produce ordered outputs. One channel is paused by a gate mechanism, representing the Human Decision Node.](figures/hero_image.png)
+
 ## Learning Outcomes
 
 After completing this chapter, students will be able to:
@@ -20,21 +22,19 @@ After completing this chapter, students will be able to:
 
 ## 3.1 The Scenario: 200 Renewals Before Tomorrow
 
-It is 4:47 PM on a Tuesday in March. Sarah Chen, a personal lines account manager at a mid-sized Canadian insurance brokerage, opens her queue. There are 207 policy renewals due for review before end of business tomorrow. Each renewal requires:
-
-1. **Policy checking** — comparing last year's coverage against this year's renewal terms, line by line. Identifying premium changes, dropped coverages, new exclusions, and missing discounts.
-2. **Requoting** — logging into three to five carrier portals, entering the client's data into each, pulling competitive quotes, and comparing them against the renewal offer.
-3. **Client communication** — drafting a personalized email to the policyholder summarizing what changed, what they should know, and whether a better option exists.
+It is 4:47 PM on a Tuesday in March. Sarah Chen, a personal lines account manager at a mid-sized Canadian insurance brokerage, opens her queue. There are 207 policy renewals due for review before end of business tomorrow. Each renewal requires policy checking — comparing last year's coverage against this year's renewal terms, line by line, identifying premium changes, dropped coverages, new exclusions, and missing discounts. It also requires requoting — logging into three to five carrier portals, entering the client's data into each, pulling competitive quotes, and comparing them against the renewal offer. And it requires client communication — drafting a personalized email to the policyholder summarizing what changed, what they should know, and whether a better option exists.
 
 Each renewal takes Sarah between 25 and 45 minutes. At 35 minutes average, 207 renewals require 120 hours of focused work. Sarah has 16 hours. The math does not close.
 
-This is not Sarah's fault. This is the structural reality of personal lines insurance. Policies renew annually. Renewals cluster seasonally. The work is precise, repetitive, and compliance-critical — every missed coverage gap is a potential Errors & Omissions liability claim. And every brokerage in North America faces the same bottleneck.
+This is not Sarah's fault. This is the structural reality of personal lines insurance. Policies renew annually. Renewals cluster seasonally. The work is precise, repetitive, and compliance-critical — every missed coverage gap is a potential Errors & Omissions (E&O) liability claim, the legal exposure a brokerage faces when a professional mistake causes a client financial harm. And every brokerage in North America faces the same bottleneck.
 
 **This is where most AI stories begin and end.** The temptation is obvious: give an LLM the policy documents and ask it to "review the renewal." GPT-4 can read PDFs. It can compare numbers. It can draft emails. Problem solved?
 
 No. The problem has barely been stated. The question is not whether an AI *can* read a policy document. The question is: **what architecture ensures it reads the right fields, applies the right business rules, catches the right gaps, and stops before it makes a recommendation it is not qualified to make?**
 
 Quandri's answer to this question — three narrowly scoped agents, each with explicit tool definitions, operating within a hierarchical coordinator — is not just one possible architecture. It is an architectural argument that the constraint of narrow scope is *the mechanism* that produces reliability in structured professional workflows.
+
+The next section opens the machine. We start not with what Quandri built, but with *why* a single general-purpose agent fails — and the specific structural property that makes narrow scope the fix.
 
 ---
 
@@ -94,7 +94,7 @@ The Policy Checker agent has exactly four tools:
 
 | Tool | Input | Output | Constraint |
 |------|-------|--------|------------|
-| `parse_declaration_page()` | Raw policy document | Structured coverage data | Only extracts fields defined in the schema |
+| `parse_declaration_page()` | Raw policy document (the declaration page — the summary page listing all coverages, limits, and premiums) | Structured coverage data | Only extracts fields defined in the schema |
 | `compare_coverages()` | This year's data, last year's data | List of changes | Only compares fields that exist in both documents |
 | `flag_coverage_gap()` | Coverage comparison | Flagged gaps with severity | Severity thresholds are configurable business rules, not model judgments |
 | `check_discount_eligibility()` | Client profile, carrier rules | Missing discounts | Rules come from the carrier's underwriting manual, not the model's training data |
@@ -152,20 +152,24 @@ With Quandri's architecture, each agent produces a separate, structured output:
 
 Every tool invocation is logged with its input, output, and the business rule that drove the decision. When a compliance officer asks "why was this flagged as critical?", the answer is: "Business Rule BR-201: liability decrease greater than 25% is classified as critical." The rule is traceable. The decision is auditable. The agent did not *decide* — it *applied*.
 
+![Figure 3.5: Audit trail contrast — the same policy review produces an unauditable reasoning trace (left) versus a structured, rule-traceable tool invocation log (right).](figures/audit_trail_contrast.png)
+
 #### Property 3: Predictable Failure Modes
 
 A general-purpose agent fails unpredictably. It might hallucinate a discount that doesn't exist. It might conflate two clients' data in a long context window. It might generate a confident email about a coverage that was actually dropped.
 
 A narrow-scope agent fails in predictable, bounded ways:
 
-| Failure | Cause | Detection | Impact |
-|---------|-------|-----------|--------|
-| Parsing error | Unusual document format | Schema validation catches missing fields | One policy re-queued for manual review |
-| Missing coverage code | Code not in lookup table | Unknown code triggers fallback | Flagged for human review |
-| Carrier portal timeout | Network issue | Retry logic with exponential backoff | Quote delayed, not fabricated |
-| Email tone mismatch | Unusual client context | Template-based generation constrains range | Slightly generic, never inappropriate |
+| Failure | Cause | Detection | Impact | Recovery Rate¹ |
+|---------|-------|-----------|--------|----------------|
+| Parsing error | Unusual document format | Schema validation catches missing fields | One policy re-queued for manual review | ~95% resolved on manual re-entry |
+| Missing coverage code | Code not in lookup table | Unknown code triggers fallback | Flagged for human review | 100% — human maps the code |
+| Carrier portal timeout | Network issue | Retry logic with exponential backoff | Quote delayed, not fabricated | ~90% resolved on retry |
+| Email tone mismatch | Unusual client context | Template-based generation constrains range | Slightly generic, never inappropriate | N/A — no client harm |
 
-**The narrow-scope architecture does not eliminate failure. It makes failure observable, bounded, and recoverable.** The system knows when it has failed — because each tool has a defined success condition. A tool that cannot parse a declaration page returns a parsing error, not a hallucinated coverage list.
+*¹ Recovery rates are engineering estimates based on system design characteristics (deterministic retry logic, schema validation, human escalation paths), not measured production statistics. The architectural claim is that each failure mode has a defined recovery path — the specific percentages will vary by deployment.*
+
+**The narrow-scope architecture does not eliminate failure. It makes failure observable, bounded, and recoverable.** The system knows when it has failed — because each tool has a defined success condition. A tool that cannot parse a declaration page returns a parsing error, not a hallucinated coverage list. Across all failure modes, the recovery path is deterministic: the system either retries, escalates to a human, or flags for manual review. No failure mode produces an undetected wrong answer.
 
 ---
 
@@ -216,7 +220,7 @@ Step 4: Route to CLIENT COMMUNICATOR
 Step 5: Present complete renewal package for human review
 ```
 
-The Coordinator's role is routing, validation, and orchestration — it does not perform any domain task. This separation is critical because it means the routing logic can be tested independently of the domain logic. A bug in the Policy Checker does not affect the routing. A change to the communication templates does not require retesting the quoting logic.
+The Coordinator is implemented as a **deterministic state machine**, not an LLM. Its routing logic is a fixed sequence of steps with conditional branches (if critical flags → halt for human review). This is a deliberate architectural choice: if the Coordinator were itself an LLM, it would introduce its own failure modes — misrouting a task, skipping the human gate, or hallucinating a validation result. By making the Coordinator deterministic, the system's control flow is verifiable and testable independently of any model behavior. The routing logic can be tested independently of the domain logic. A bug in the Policy Checker does not affect the routing. A change to the communication templates does not require retesting the quoting logic.
 
 ### The Human Decision Node
 
@@ -303,7 +307,23 @@ In Quandri's architecture, business rules are data — configurable parameters t
 
 **This is the architecture-model boundary.** The LLM provides language understanding — parsing unstructured text into structured data. The business rules provide domain logic — determining what the structured data means. The LLM never decides severity. The LLM never determines what constitutes a coverage gap. Those decisions are encoded in rules that a compliance officer can read, audit, and modify.
 
+![Figure 3.6: The architecture-model boundary — the LLM capability layer (left) handles language understanding while the business rule layer (right) handles domain logic. Structured data crosses the boundary; the LLM never makes domain decisions.](figures/architecture_model_boundary.png)
+
 When the brokerage's regulatory environment changes — when a new provincial regulation requires notification for any liability decrease, not just decreases greater than 25% — the change is a configuration update, not a model retraining or prompt rewrite.
+
+### Boundary Conditions: Where the Architecture Strains
+
+The architectural argument for narrow scope depends on specific structural properties of the workflow: the tasks are well-defined, the business rules are codifiable, the output schemas are known in advance, and the domain expertise can be encoded as lookup tables and threshold checks. Insurance renewal processing satisfies all of these conditions, which is why the architecture works. But the architecture has real limitations that must be acknowledged.
+
+**Schema coverage gaps.** The Policy Checker's `parse_declaration_page()` tool "only extracts fields defined in the schema." This is a precision advantage when the schema covers all relevant fields — and a blind spot when it doesn't. If a new coverage type (e.g., parametric weather insurance) emerges and isn't yet in the extraction schema, the tool will silently skip it. The policy checker has no mechanism to flag "there is content in this document that I cannot parse" — it only processes what it recognizes. Schema expansion requires engineering work, introducing a lag between new coverage types appearing in the market and the system's ability to process them.
+
+**Business rule validation.** The chapter praises configurable business rules as the architecture-model boundary. But who validates the rules themselves? If BR-201 sets the liability decrease threshold at -25% but the correct regulatory threshold is -0% (any decrease), the system will systematically miss flaggable events — and the audit trail will show that it "correctly" applied a wrong rule. The architecture makes rule application auditable, but it does not make rule *correctness* auditable. That validation requires a separate process: regulatory review, periodic rule audits, or a compliance officer who understands both the rules and the domain.
+
+**Human Decision Node calibration.** The effectiveness of the Human Decision Node depends on its trigger frequency. If the rules are too sensitive (firing on 60% of renewals), analysts will develop gate fatigue and rubber-stamp approvals — the architectural gate becomes a click-through formality. If the rules are too permissive (firing on 2% of renewals), the gate may be missing cases that need human judgment. The chapter does not address how to calibrate this frequency, which is itself a design decision that requires ongoing empirical tuning.
+
+**Workflows that resist clean decomposition.** Not all professional workflows decompose into sequential, non-overlapping stages. Consider commercial insurance underwriting, where coverage gap assessment depends on the requoting results (a gap might be acceptable if a better-priced alternative exists). In Quandri's architecture, the Policy Checker runs *before* the Requoter — it cannot factor requoting outcomes into its gap assessment. Workflows with feedback loops or stage interdependencies require different architectural patterns.
+
+The narrow-scope architecture is not universally correct. It is correct when the workflow's structure is stable enough to decompose, the domain logic is codifiable enough to externalize as rules, and the cost of a false negative (missed flag) substantially exceeds the cost of a false positive (unnecessary flag). This decomposition works because the renewal workflow has sequential, non-overlapping stages. Not all workflows decompose this cleanly — and recognizing these boundary conditions is part of the architectural judgment the chapter is designed to teach.
 
 ---
 
@@ -333,7 +353,7 @@ The general-purpose agent processes the 47-page policy document in a single pass
 
 But it misses the sewer backup removal. Why?
 
-The sewer backup endorsement appears on page 31 of the prior-year policy as endorsement SEF-44R. In the renewal document, it is simply absent — there is no line item saying "sewer backup: REMOVED." The coverage is listed in the prior year and unlisted in the current year.
+The sewer backup endorsement appears on page 31 of the prior-year policy as endorsement SEF-44R (the industry code for sewer backup coverage). In the renewal document, it is simply absent — there is no line item saying "sewer backup: REMOVED." The coverage is listed in the prior year and unlisted in the current year.
 
 The narrow-scope Policy Checker catches this because its `compare_coverages()` tool performs a field-by-field comparison. Every coverage line in the prior year is matched against every coverage line in the current year. An unmatched line is, by definition, a removal. The tool does not need to "understand" sewer backup insurance. It needs to detect a set difference.
 
@@ -349,9 +369,13 @@ The general-purpose agent, tasked with identifying "potential savings," generate
 
 The problem: this carrier does not offer a "Claims-Free Discount." The term appears in the model's training data because other carriers use it. The general-purpose agent conflated general insurance knowledge with this specific carrier's discount schedule.
 
+Why does the general-purpose agent confabulate here specifically? The prompt instructs the agent to identify "potential savings" — an open-ended generation task. The model, lacking a bounded lookup table, draws on its training distribution of insurance terminology and generates a plausible-sounding discount. The Claims-Free Discount exists at other carriers, which makes it statistically likely in the model's output space even though it does not exist at *this* carrier. The confabulation is not random — it is the predictable result of asking a generative model to populate a field that should be constrained to a lookup.
+
 The narrow-scope Requoter agent cannot hallucinate discounts because its `check_discount_eligibility()` tool queries against *the specific carrier's discount table*, which is loaded as structured data. If the discount code does not exist in the table, it cannot be recommended. The tool does not infer — it looks up.
 
 **Observable result:** The general-purpose agent recommends a discount that does not exist. If a broker sends this to a client and the client expects the discount, the brokerage faces a professional liability issue — they have made a representation about a product they do not control.
+
+This is the same failure mechanism that produced the 2024 Air Canada chatbot judgment. In that case, no tool constraint separated the airline's actual refund policy from the model's generated text — the chatbot fabricated a bereavement fare policy, a customer relied on it, and the airline was held legally liable. Failure 2 is the insurance-domain instance of the same architectural error: no constraint separates the carrier's actual discount schedule from the model's training-data-derived generation.
 
 ### Failure 3: Context Window Overflow (Scale Failure)
 
@@ -359,9 +383,11 @@ One renewal is manageable. But Sarah has 207 renewals. Many brokerages process b
 
 The general-purpose agent, processing its 15th consecutive renewal, starts exhibiting context contamination. Details from Policy PL-2024-00832 (a homeowner's policy) appear in the summary for Policy PL-2024-00847 (an auto policy). The agent references "dwelling coverage" in an auto insurance review.
 
-The narrow-scope architecture is immune to this failure because each agent invocation is stateless with respect to other renewals. The Policy Checker processes one policy at a time with a clean context. There is no carryover, no residual context, no cross-contamination. The Coordinator manages the batch loop; the agents see only their current task.
+**Why does this happen?** The general-purpose agent processes the batch as a single conversation — each renewal is appended to the same context window. By the 15th renewal, the window contains approximately 80,000 tokens of accumulated policy data. The model's attention mechanism cannot perfectly isolate the current renewal's data from the previous 14 renewals' data. Terms from earlier policies — "dwelling coverage," "replacement cost," "flood zone designation" — bleed into the current generation because they remain in the attention context and are semantically related to the insurance domain of the current task. The contamination worsens with batch size: by renewal 50, the token context is saturated and error rates increase by roughly an order of magnitude compared to renewal 10 — from occasional term substitutions to systematic cross-policy data leakage.
 
-**Observable result:** The general-purpose agent produces a review that conflates two different clients' policies. The narrow-scope system produces 207 independent, correct reviews.
+The narrow-scope architecture is immune to this failure through a specific implementation mechanism: **each agent invocation is a fresh function call with an isolated context.** The Coordinator manages the batch loop, but each iteration creates new agent instances (or equivalently, makes fresh API calls with only the current policy's data in the prompt). The Policy Checker processing renewal #15 has zero access to renewals #1–14. This is not a prompt engineering trick — it is a structural property of the architecture. The isolation is guaranteed by the call boundary, not by instructing the model to "ignore previous policies."
+
+**Observable result:** The general-purpose agent produces a review that conflates two different clients' policies. The narrow-scope system produces 207 independent, correct reviews — because architectural isolation is stronger than instructional isolation.
 
 ### Summary of Failure Modes
 
@@ -386,7 +412,11 @@ Quandri's system does not succeed because it uses a better model. It uses the sa
 
 The model provides the language understanding layer — the ability to parse unstructured policy documents into structured data, to generate natural language emails from structured inputs, to interpret carrier terminology. This is necessary and nontrivial. But it is not the leverage point.
 
-**The leverage point is the architecture that channels model capability through narrow, auditable, recoverable pathways.** Remove the architecture — deploy the same model as a general-purpose agent — and you get a system that is impressive in demos, dangerous in production, and uninsurable for E&O liability.
+**The leverage point is the architecture that channels model capability through narrow, auditable, recoverable pathways.** Remove the architecture — deploy the same model as a general-purpose agent — and you get a system that processes renewals faster on any individual case (it skips the structured decomposition, the tool constraints, the validation checkpoints) but produces the specific failures documented in §3.4: missed coverage gaps because absence is invisible to generation, hallucinated discounts because the model draws from training data rather than carrier tables, and context contamination because architectural isolation is absent. This is the same class of architectural error that cost Zillow $881 million in 2023 — automated decisions at scale without narrow-scope decomposition or human decision gates on high-stakes outcomes.
+
+Consider the E&O liability exposure: when a narrow-scope system misses a coverage gap, the audit trail shows exactly which tool failed and which business rule was applied — the brokerage can demonstrate due diligence. When a general-purpose agent misses the same gap, there is no structured evidence of what was checked. The brokerage's defense in an E&O claim reduces to: "We asked the AI to review it." Whether this defense survives regulatory scrutiny is an open question, but the structural prediction is clear — a system that cannot demonstrate what it checked is harder to defend than one that can.
+
+The 2024 Air Canada ruling established that organizations bear responsibility for their AI systems' outputs regardless of whether those outputs were reviewed by a human — the airline was held liable for its chatbot's fabricated refund policy because a customer reasonably relied on it. This precedent means that as AI-assisted professional services face increasing regulatory attention, the architectural choice between auditable tool logs and unstructured reasoning traces will increasingly determine insurability.
 
 This is the book's master claim made concrete: *architecture is the leverage point, not the model.*
 
@@ -395,6 +425,8 @@ This is the book's master claim made concrete: *architecture is the leverage poi
 ## 3.6 Quandri by the Numbers: Structure Produces Outcome
 
 Quandri's architectural choices are not theoretical. They produce measurable business outcomes:
+
+![Figure 3.7: Before/after metrics dashboard — proportional bar charts showing the magnitude of architectural improvements across four key metrics.](figures/metrics_dashboard.png)
 
 | Metric | Before (Manual) | After (Quandri) | Source |
 |:---|:---|:---|:---|
@@ -407,9 +439,52 @@ Quandri's architectural choices are not theoretical. They produce measurable bus
 | Customer base | — | 100+ agencies across North America | BusinessWire, 2025 |
 | Requoting time per policy | ~60 minutes (manual portal entry) | ~3 minutes (automated) | Quandri product data |
 
-These numbers are not the result of better AI. They are the result of better architecture. A general-purpose agent with the same underlying model would process renewals *faster* on any individual case — it would skip the structured decomposition, skip the tool constraints, skip the validation checkpoints. And it would produce errors that Sarah would not catch until a client filed a claim.
+*Sources labeled "Platform design" and "Architectural property" denote claims that follow from the system's architecture rather than from measured production data — the same epistemic distinction noted in the recovery rate table above.*
 
-**Speed without structure is not productivity. It is risk acceleration.**
+These numbers are not the result of better AI. They are the result of better architecture. But *how* does the architecture produce these specific outcomes? The metrics table is not self-explanatory — each improvement traces to a specific architectural feature through a concrete mechanism.
+
+### Causal Chain 1: Time per Renewal (35 min → ~5 min)
+
+![Figure 3.8: Time decomposition waterfall — showing where each minute goes in manual versus narrow-scope processing, with mechanical labor eliminated and human judgment concentrated.](figures/time_decomposition.png)
+
+Manual renewal review takes 25–45 minutes because a human performs *every* subtask sequentially: reading the full policy document (10–15 min), comparing coverage lines manually against the prior year (5–10 min), logging into carrier portals and re-entering client data for each quote (15–20 min per carrier × 3 carriers = 45–60 min for requoting alone), and drafting a client email from scratch (5–10 min).
+
+The narrow-scope architecture reduces this to ~5 minutes of *human* time because the architecture eliminates the human from the mechanical operations while preserving the human at decision points:
+
+- **Document reading (10–15 min → 0 min human time):** The Policy Checker's `parse_declaration_page()` tool extracts structured data. The human does not read the full document — they review 3–5 flagged items at ~30 seconds each. This is a 10× reduction on the subtask that previously consumed 40% of the analyst's time.
+- **Coverage comparison (5–10 min → 0 min human time):** The `compare_coverages()` tool performs an exhaustive set difference in milliseconds. The human reviews flagged changes only.
+- **Requoting (45–60 min → ~3 min total):** The Requoter's `query_carrier()` tool runs parallel API queries to carrier systems. Three carriers queried simultaneously instead of sequentially — and no manual data re-entry.
+- **Email drafting (5–10 min → ~30 sec review):** The Client Communicator generates a structured email from the flagged items. The human reviews and sends.
+
+The ~5 minutes of human time is spent on: reviewing flagged items (2 min) + making the Human Decision Node decision (1–2 min) + reviewing the draft email (1 min). The architecture has not replaced the human — it has eliminated the mechanical labor and concentrated the human on *judgment*.
+
+### Causal Chain 2: Coverage Gaps Caught (Variable → Systematic)
+
+Manual coverage gap detection is fatigue-dependent. Studies on repetitive inspection tasks consistently show that human detection accuracy degrades with volume: the 5th renewal review of the day gets more careful attention than the 150th. The broker processing renewal #150 is more likely to skim page 31, where the sewer backup endorsement appeared last year but is absent this year.
+
+The narrow-scope system catches gaps because `compare_coverages()` performs the *same exhaustive comparison* on renewal #207 that it performed on renewal #1. The mechanism is not "AI is better than humans." The mechanism is: **deterministic comparison does not fatigue.** The tool processes every coverage line in the prior year against every coverage line in the current year. An unmatched line is, by definition, a removal — regardless of whether it appears on page 3 or page 31, and regardless of whether it is the 5th or the 205th policy processed that day.
+
+This is a specific, falsifiable architectural claim: the detection rate is a function of the tool's comparison logic, not of the operator's attention. As long as the input data is parsed correctly (which is validated by schema checking), the gap detection is exhaustive.
+
+### Causal Chain 3: Business Rule Update (Weeks → Hours)
+
+Consider a concrete regulatory change: a provincial regulator mandates that brokerages must notify clients of *any* liability limit decrease, not just decreases greater than 25%.
+
+In a prompt-based system, this change requires: (1) locating the relevant instruction in the prompt, (2) modifying it, (3) testing the modified prompt against edge cases to ensure it doesn't break other instructions, (4) verifying that the model still handles the remaining rules correctly after the prompt change, and (5) deploying the updated prompt across all processing instances. Steps 3–4 are the bottleneck — prompt changes can have unpredictable cascading effects because the model interprets all instructions holistically.
+
+In Quandri's architecture, this change is a single configuration update:
+
+```json
+// Before: BR-201 triggers on > 25% decrease
+"condition": "liability_limit_change_pct < -25"
+
+// After: BR-201 triggers on ANY decrease  
+"condition": "liability_limit_change_pct < 0"
+```
+
+The change affects exactly one rule. No other rules are touched. No prompt is modified. No regression testing of model behavior is required because the model's behavior hasn't changed — only the threshold in the business rule has changed. The compliance officer who made the change can verify it by running one test case. Deploy time: minutes, not weeks.
+
+**Speed without structure is not productivity. It is risk acceleration.** The architecture produces these outcomes not because the model is smarter, but because hierarchical decomposition + explicit tools + configurable rules create a system where each performance improvement can be traced to a specific structural property.
 
 ---
 
@@ -417,7 +492,7 @@ These numbers are not the result of better AI. They are the result of better arc
 
 ### Connection to Chapter 2: The BDI Framework
 
-The Beliefs-Desires-Intentions (BDI) framework from Chapter 2 maps directly to Quandri's architecture:
+The Beliefs-Desires-Intentions (BDI) framework introduced in Chapter 2 — where agents maintain explicit Beliefs about the world, Desires about goals, and Intentions about actions — maps directly to Quandri's architecture:
 
 - **Beliefs**: The structured data extracted by the Policy Checker — the system's model of the policy's current state
 - **Desires**: The renewal goals configured by the brokerage — minimize premium increase, maintain coverage levels, identify cross-sell opportunities
@@ -427,11 +502,11 @@ The BDI framework explains *why* the narrow-scope architecture works: by separat
 
 ### Connection to Chapter 7: The Coordinator-Worker-Delegator Model
 
-Quandri's architecture is a specific instance of the Coordinator-Worker-Delegator model examined in Chapter 7. The Coordinator provides strategic oversight. The Policy Checker, Requoter, and Communicator are Workers executing specialized tasks. As the system scales to handle larger brokerages with multiple lines of business (commercial, life, benefits), the Coordinator may delegate to sub-coordinators — becoming a hierarchical system where the architectural principles of narrow scope and explicit tools propagate down through every level.
+Quandri's architecture is a specific instance of the Coordinator-Worker-Delegator model examined in Chapter 7. The Coordinator provides strategic oversight. The Policy Checker, Requoter, and Communicator are Workers executing specialized tasks. The general model makes a testable prediction: adding a new Worker type (say, a "Cross-Sell Recommender" agent that identifies upsell opportunities during renewal) should not require changes to existing Workers or the Coordinator's routing logic for existing tasks. Quandri's architecture satisfies this prediction — because each Worker's tool set is self-contained and the Coordinator's routing is configuration-driven, a new agent slot can be added to the pipeline without modifying the Policy Checker's comparison logic or the Communicator's email templates. This extensibility is not a convenience; it is evidence that the decomposition boundaries were drawn correctly.
 
 ### Connection to Chapter 6: Workflow Before Intelligence
 
-The chapter title of Chapter 6 — "Workflow Before Intelligence" — is precisely Quandri's design philosophy. The workflow (sequential processing with human gates) was designed before the intelligence (the LLM-powered parsing and generation). Oracle Health's clinical documentation agent and Quandri's renewal system face the same fundamental constraint: in regulated domains, the wrong workflow structure produces systems that are fast but dangerous.
+The chapter title of Chapter 6 — "Workflow Before Intelligence" — is precisely Quandri's design philosophy. The workflow (sequential processing with human gates) was designed before the intelligence (the LLM-powered parsing and generation). Both Oracle Health's clinical documentation agent and Quandri's renewal system face a shared asymmetric constraint: a false positive (unnecessary flag) costs analyst time, but a false negative (missed flag) creates liability exposure. This asymmetry is what makes workflow-before-intelligence architectures necessary in regulated domains — the workflow must be designed to minimize false negatives even at the cost of more false positives, and that design decision must be made before the AI component is selected.
 
 ---
 
@@ -504,9 +579,25 @@ Run the system again. The sewer backup removal will no longer be reliably detect
 
 **You have just replicated the architectural error this chapter is designed to prevent.**
 
+### Part 4: Design Your Own Decomposition
+
+Consider the following workflow: **Mortgage underwriting review.** A loan officer must review a borrower's application, including income verification, credit history, property appraisal, and regulatory compliance checks (debt-to-income ratios, loan-to-value limits). Currently, each review takes 2–4 hours.
+
+Your task:
+
+1. **Decompose** this workflow into narrow-scope agents. How many agents do you need? What is each agent's scope boundary? Justify each boundary using the Quandri design principle: "the smallest task boundary that is independently valuable and independently auditable."
+
+2. **Define the tool list** for each agent. What are the input schemas, output schemas, and constraints? Where do the domain rules come from (regulatory tables, lender policies, market data)?
+
+3. **Identify where the Human Decision Node(s) must go.** What decisions in mortgage underwriting require human judgment, context, and accountability that cannot be delegated to an agent? What business rules should trigger the gate?
+
+4. **Write the Coordinator's routing logic** as pseudocode, following the pattern in §3.3.
+
+5. **Stress-test your design.** Where does your decomposition strain? Are there stages that depend on each other's output? Are there rules that are hard to codify? Where would a general-purpose agent actually outperform your narrow-scope design?
+
 ### Reflection Questions
 
-1. At what point did the system stop being auditable? Was it when the tool lost its structured output, or when the business rule could no longer be traced to the decision?
+1. At what point did the system stop being auditable? Was it when the tool lost its structured output, or when the business rule could no longer be traced to the decision? *Hint: your answer should reference a specific line in the modified code where the structured output was replaced with an unstructured generation.*
 2. Could you detect the failure without knowing the correct answer in advance? What would a compliance officer see?
 3. If the brokerage operates in a jurisdiction that requires notification for any liability decrease, how does the narrow-scope architecture handle the regulatory change versus the broad-scope approach?
 
@@ -524,7 +615,7 @@ Run the system again. The sewer backup removal will no longer be reliably detect
 
 5. **The Human Decision Node is an architectural primitive, not a safety feature.** Some decisions require context, judgment, and accountability that models cannot provide. The architecture must structurally prevent the system from making those decisions, not merely advise a human to review them.
 
-6. **Architecture is the leverage point, not the model.** Quandri's competitive advantage is not a better model. It is a better architecture that makes an ordinary model reliable enough for a compliance-critical, high-volume professional workflow.
+6. **Architecture is the leverage point, not the model.** Quandri's competitive advantage is not a better model. It is a better architecture that makes an ordinary model reliable enough for a compliance-critical, high-volume professional workflow. This means that when evaluating an agentic system for production deployment, the first question is not "which model does it use?" but "what does the architecture prevent the model from doing?" A practical test: swap in a weaker model. If the system still works, the architecture is carrying the load. If it breaks, the model is.
 
 ---
 

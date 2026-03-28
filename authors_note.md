@@ -32,38 +32,53 @@ The book's master claim is: **architecture is the leverage point, not the model.
 
 ---
 
-## Page 2: Tool Usage
+## Page 2: Tool Usage — Documented Interactions
 
-### Bookie (Generation)
+### Bookie the Bookmaker (4 Rounds of Audit)
 
-I used Bookie's Tetrahedron framework to structure every section of the chapter:
+I submitted the chapter to Bookie for Tetrahedron (Structure–Logic–Implementation–Outcome) auditing. The chapter went through **four rounds** of iterative critique and revision:
 
-| Element | How I Applied It |
-|---------|-----------------|
-| Structure | Quandri's three agents + coordinator topology |
-| Logic | Why narrow scope → precision, auditability, predictable failure |
-| Implementation | Explicit tool schemas, configurable business rules |
-| Outcome | Metrics (80% faster reviews, 15x revenue) + failure case |
+**Round 1 — Critical gap identified:** Bookie flagged Section 3.6 (metrics) as the chapter's weakest section: *"The metrics table arrives as a set of claims without any causal connection to the architecture. The student has no way to verify that the numbers follow from the design decisions."* This was rated as the single most important fix. I rebuilt §3.6 entirely with three causal chains connecting each metric to a specific architectural feature through a concrete mechanism.
 
-**Where Bookie generated and I corrected:** Bookie initially proposed structuring the chapter around Quandri's technology stack (what LLM they use, how their NLP pipeline works, what APIs they integrate with). I rejected this framing because it contradicted the book's master argument. The chapter needed to be about the *architectural decision* (narrow scope + hierarchical decomposition), not about the *technology* (the specific model or API). I restructured to lead with the *scenario* (Sarah's 207 renewals), then the *mechanism* (why narrow scope works), then the *design decision* (how to implement it), then the *failure case* (what breaks without it).
+**Round 2 — Four remaining gaps:** After the §3.6 rebuild, Bookie confirmed the critical fix landed and identified four new issues:
+- Recovery rates in §3.2 needed sourcing (added footnote qualifying them as engineering estimates)
+- Failure 2 lacked a confabulation mechanism (added: open-ended generation → training distribution → statistically likely but carrier-specific wrong)
+- "Climbs substantially" in Failure 3 was the last qualitative hand-wave (quantified to "roughly an order of magnitude")
+- Chapter 6/7 connections were "decorative, not analytical" (added testable prediction for Ch. 7 and shared asymmetric constraint for Ch. 6)
 
-### Eddy the Editor (Evaluation)
+**Round 3 — Editorial polish:** All structural gaps closed. Bookie flagged four editorial items: numbered list in §3.1 violating authoring standards (converted to prose), metrics table source inconsistency (added footnote), Takeaway 6 repeating the argument without advancing it (added actionable heuristic), and missing boundary conditions discussion (added subsection).
 
-**What Eddy flagged:**
+**Round 4 — Final verdict:** *"The chapter is complete. Every structural gap identified across three rounds of audit has been closed. I have no further structural, logical, or evidentiary issues to raise."*
 
-1. **Jargon-before-intuition in §3.2**: The initial draft introduced "BDI framework" before explaining what beliefs, desires, and intentions mean in the context of insurance renewal. I moved the BDI connection to §3.7 (Architectural Connections) and led §3.2 with the concrete question: "Why not one agent?"
+### Eddy the Editor (Full Pedagogical Audit)
 
-2. **Architecture-without-mechanism in §3.3**: The first draft described configurable business rules as a "best practice" without explaining *why* they belong in data rather than prompts. I added the specific mechanism: when rules live in prompts, a regulatory change requires prompt rewriting + regression testing; when rules live in data, a regulatory change requires a configuration update.
+I submitted the chapter with calibration inputs (discipline definition, Tetrahedron framework, two canonical failure cases: Air Canada chatbot and Zillow Offers). Eddy's audit was the most demanding critique the chapter received.
 
-3. **Sycophantic AI usage audit**: Eddy flagged that an early draft's failure section described risks ("the model *might* hallucinate") rather than triggering them. I rewrote the entire §3.4 to show three specific, observable failures — and built `failure_mode.py` to make them reproducible.
+**Priority 1 — Honeymoon Period violation (Principle 6):** Eddy's core critique: *"The chapter teaches ideal architecture without practicing defect thinking on its own subject. A student finishes this chapter believing narrow-scope agent networks are a solved pattern."* I expanded the boundary conditions subsection from 3 paragraphs to 5, adding four specific stress-tests: schema coverage gaps, business rule validation ("who validates the rules?"), Human Decision Node calibration (gate fatigue vs. missed cases), and workflows with feedback loops.
 
-### Figure Architect (Visualization)
+**Priority 2 — Canonical failure cases not connected:** Despite using the Air Canada ruling in §3.5, I had not explicitly connected it to Failure 2 (hallucinated discount) — even though they share the identical mechanism. Eddy: *"These are your discipline's canonical failures... Making these connections explicit teaches students to recognize the same failure pattern across domains."* Added explicit connections: Air Canada → Failure 2, Zillow → §3.5 broad-scope argument.
 
-Figure Architect identified four high-assertion zones requiring visual support:
-1. The three-agent hierarchy with tool definitions (Figure 3.1 — implemented as ASCII in the chapter)
-2. The narrow vs. broad scope failure comparison table (§3.4)
-3. The coordinator pipeline flow with Human Decision Node (§3.3)
-4. The audit trail structure comparison (displayed in `failure_mode.py` output)
+**Priority 3 — Missing design exercise:** The exercise (§3.8) only asked students to *break* a system, not *design* one. Learning Outcomes 2 and 5 were unexercised. Added Part 4: students decompose mortgage underwriting into agents, define tool lists, place Human Decision Nodes, and stress-test their own design.
+
+**Feynman Standard exceptions fixed:** Defined E&O liability on first use, glossed SEF-44R ("the industry code for sewer backup coverage"), and defined declaration page in the tool table.
+
+**Mechanism gaps closed:** Clarified the Coordinator as a *deterministic state machine*, not an LLM — explaining why this prevents misrouting and gate-skipping. Re-anchored BDI with a one-sentence recap.
+
+**Sycophantic AI detection:** Eddy flagged "impressive in demos, dangerous in production" as *"a rhetorical flourish that sounds like AI-generated summarization."* Replaced with specific failure references from §3.4.
+
+### Figure Architect (Zone Analysis)
+
+Figure Architect identified 11 high-assertion zones in the chapter, assessed my 4 existing figures against them, and found 6 uncovered zones. I generated 5 new figures based on its prompts:
+
+| Figure | Priority | High-Assertion Zone Covered |
+|--------|----------|---------------------------|
+| Hero image | — | Chapter-level visual metaphor |
+| Architecture-model boundary | Critical | §3.3 — the chapter's core design claim (LLM capability vs. business rule logic separation) |
+| Time decomposition waterfall | Critical | §3.6 — the 35 min → 5 min claim broken into subtask-level savings |
+| Audit trail contrast | Important | §3.2 — unstructured trace vs. structured tool invocation log |
+| Metrics dashboard | Important | §3.6 — proportional bar charts for 7×, 6.7×, 20×, and 50× improvements |
+
+The BDI framework mapping (supplementary priority) was omitted as the text carries the argument adequately.
 
 ### Human Decision Node — The Rejection
 
